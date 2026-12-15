@@ -16,6 +16,7 @@ runs:
         python3 "$GITHUB_WORKSPACE/tools/snapshot.py" \
           --data "$RUNNER_TEMP/data" --site "$RUNNER_TEMP/site" \
           --state "$RUNNER_TEMP/publish-state.json" \
+          --orbits "$RUNNER_TEMP/orbits/amateur.json" \
           --every "$PUBLISH_EVERY_S" --until "$PUBLISH_UNTIL"
 
     - name: Upload

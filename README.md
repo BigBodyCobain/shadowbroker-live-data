@@ -20,6 +20,10 @@ commit, so each run gets a commit of its own.
   bridge decides what is public from ShadowBroker's `viewer/public-layers.json`
   and refuses to write a file that contains any of the feed keys.
 - The collector's own log is never printed.
+- Once per run it also fetches the amateur and cubesat satellite orbits from
+  CelesTrak (`tools/orbits.py`) and publishes them as `orbits/amateur.json`.
+  ShadowBroker installs and the map read that file and compute positions
+  themselves, so they never need to ask CelesTrak or TinyGS directly.
 - The workflow only runs on a timer or when the owner starts it. It does not
   run for pull requests.
 

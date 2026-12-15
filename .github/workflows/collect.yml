@@ -68,6 +68,14 @@ jobs:
           uv sync --frozen --no-dev
           npm ci --omit=dev --no-audit --no-fund
 
+      - name: Get satellite orbits
+        # One CelesTrak request per run, published as orbits/amateur.json so
+        # installs and the map compute positions without asking CelesTrak.
+        # No feed keys here; a failure only leaves the orbit file out.
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python3 tools/orbits.py --out "$RUNNER_TEMP/orbits/amateur.json"
+
       - name: Start the collector
         # The feed keys exist only in this step's environment. The collector's
         # own output goes to a file on the runner and is never printed.
