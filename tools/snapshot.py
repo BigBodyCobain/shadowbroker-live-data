@@ -133,7 +133,29 @@ def build_globe(manifest: dict, files: dict) -> bytes:
     return json.dumps(globe, separators=(",", ":")).encode("utf-8")
 
 
-def snapshot(data_dir: Path, site_dir: Path) -> dict:
+ORBITS_SITE_PATH = "orbits/amateur.json"
+MAX_ORBITS_BYTES = 5 * 1024 * 1024
+TLE_LINE = re.compile(r"[12] [0-9A-Z ]{5}.{62}")
+
+
+def orbits_bytes(path: Path | None) -> bytes | None:
+    """The orbit file written by tools/orbits.py, if it is there and well formed."""
+    if path is None or not path.is_file() or path.stat().st_size > MAX_ORBITS_BYTES:
+        return None
+    blob = path.read_bytes()
+    doc = json.loads(blob.decode("utf-8"))
+    sats = doc.get("sats") if isinstance(doc, dict) else None
+    if doc.get("schema") != 1 or not isinstance(sats, list) or not sats:
+        raise ValueError("the orbit file is not in the expected format")
+    for sat in sats:
+        if set(sat) != {"norad", "name", "tle1", "tle2"} or not all(isinstance(v, str) for v in sat.values()):
+            raise ValueError("the orbit file has an unexpected entry")
+        if not (TLE_LINE.fullmatch(sat["tle1"]) and TLE_LINE.fullmatch(sat["tle2"])):
+            raise ValueError("the orbit file has a malformed orbit")
+    return blob
+
+
+def snapshot(data_dir: Path, site_dir: Path, orbits: Path | None = None) -> dict:
     """Copy the manifest and the files it names. Returns the manifest."""
     blob = (data_dir / "manifest.json").read_bytes()
     manifest = json.loads(blob.decode("utf-8"))
@@ -156,6 +178,13 @@ def snapshot(data_dir: Path, site_dir: Path) -> dict:
         (site_dir / "globe.json").write_bytes(build_globe(manifest, files))
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         print(f"no globe file this round: {type(exc).__name__}")
+    try:
+        blob = orbits_bytes(orbits)
+        if blob:
+            (site_dir / ORBITS_SITE_PATH).parent.mkdir(parents=True, exist_ok=True)
+            (site_dir / ORBITS_SITE_PATH).write_bytes(blob)
+    except (OSError, ValueError, AttributeError) as exc:
+        print(f"no orbit file this round: {type(exc).__name__}")
     manifest["_files"] = len(files)
     manifest["_bytes"] = total
     return manifest
@@ -168,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state", required=True, help="small file remembering the last publish")
     parser.add_argument("--every", type=int, default=180, help="seconds between publishes")
     parser.add_argument("--until", type=float, required=True, help="clock time (epoch seconds) to stop publishing")
+    parser.add_argument("--orbits", help="orbit file from tools/orbits.py, published as orbits/amateur.json")
     parser.add_argument("--max-age", type=int, default=180, help="skip if the bridge's manifest is older than this")
     options = parser.parse_args(argv)
 
@@ -192,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
 
     state["last_start"] = time.time()
     try:
-        manifest = snapshot(Path(options.data), Path(options.site))
+        manifest = snapshot(Path(options.data), Path(options.site), Path(options.orbits) if options.orbits else None)
         age = manifest_age_s(manifest)
         seq = int(manifest.get("seq") or 0)
         if age > options.max_age:
