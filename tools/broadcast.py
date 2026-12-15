@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import json
+import re
 import sys
 import urllib.parse
 import urllib.request
@@ -49,10 +50,14 @@ QUALITY = {"2160p": 6, "1440p": 5, "1080p": 4, "720p": 3, "576p": 2, "480p": 1}
 COUNTRY_ALIASES = {"UK": "GB"}
 
 
+# Addresses that carry somebody's key or a signed, expiring session are not ours to publish.
+CREDENTIAL = re.compile(r"(?i)[?&;/][a-z0-9_.-]*(?:key|token|secret|passw(?:or)?d|pwd|signature|hmac|hdnea|hdnts|credential|auth|jwt)[a-z0-9_.-]*=|[?&;](?:sig|pass)=")
+
+
 def public_https(url: object) -> str | None:
     """The address if it is a plain https one on a named public host, else None."""
     text = str(url or "").strip()
-    if len(text) > 600 or any(c.isspace() or c in "\"'<>\\" for c in text):
+    if CREDENTIAL.search(text) or len(text) > 600 or any(c.isspace() or c in "\"'<>\\" for c in text):
         return None
     try:
         parts = urllib.parse.urlsplit(text)
