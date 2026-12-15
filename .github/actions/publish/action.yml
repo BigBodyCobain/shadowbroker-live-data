@@ -17,6 +17,7 @@ runs:
           --data "$RUNNER_TEMP/data" --site "$RUNNER_TEMP/site" \
           --state "$RUNNER_TEMP/publish-state.json" \
           --orbits "$RUNNER_TEMP/orbits/amateur.json" \
+          --broadcast "$RUNNER_TEMP/broadcast" \
           --every "$PUBLISH_EVERY_S" --until "$PUBLISH_UNTIL"
 
     - name: Upload

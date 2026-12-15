@@ -24,6 +24,13 @@ commit, so each run gets a commit of its own.
   CelesTrak (`tools/orbits.py`) and publishes them as `orbits/amateur.json`.
   ShadowBroker installs and the map read that file and compute positions
   themselves, so they never need to ask CelesTrak or TinyGS directly.
+- Once per run it also fetches two lists for the map's TV and radio pickers
+  (`tools/broadcast.py`) and publishes them under `broadcast/`: news channels
+  from [iptv-org](https://github.com/iptv-org/iptv) and stations from
+  [Radio Browser](https://www.radio-browser.info). Streams play straight from
+  the broadcaster in the viewer's browser. Country centre points
+  (`tools/country_centers.json`) are from
+  [mledoze/countries](https://github.com/mledoze/countries) (ODbL).
 - The workflow only runs on a timer or when the owner starts it. It does not
   run for pull requests.
 
