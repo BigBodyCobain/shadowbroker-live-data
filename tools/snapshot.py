@@ -155,7 +155,51 @@ def orbits_bytes(path: Path | None) -> bytes | None:
     return blob
 
 
-def snapshot(data_dir: Path, site_dir: Path, orbits: Path | None = None) -> dict:
+BROADCAST_NAME = re.compile(r"tv\.json|radio/(?:countries|map|[A-Z]{2})\.json")
+MAX_BROADCAST_FILE = 2 * 1024 * 1024
+MAX_BROADCAST_TOTAL = 12 * 1024 * 1024
+BROADCAST_KEYS = {
+    "countries", "country", "stations", "id", "code", "name", "count", "lat", "lng", "channels", "channel_count", "network",
+    "website", "streams", "url", "quality", "geo_blocked", "not_24_7", "state", "codec", "bitrate", "hls", "tags", "language",
+    "favicon", "homepage",
+}
+
+
+def check_broadcast(value: object, key: str = "") -> None:
+    """Only the expected fields, and only https addresses."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if k not in BROADCAST_KEYS:
+                raise ValueError("a broadcast list has an unexpected field")
+            check_broadcast(v, k)
+    elif isinstance(value, list):
+        for v in value:
+            check_broadcast(v, key)
+    elif isinstance(value, str):
+        if len(value) > 700 or (key in ("url", "website", "favicon", "homepage") and not value.lower().startswith("https://")):
+            raise ValueError("a broadcast list has an unexpected value")
+
+
+def broadcast_files(folder: Path | None) -> dict[str, bytes]:
+    """The TV and radio lists written by tools/broadcast.py, if they are there and well formed."""
+    if folder is None or not folder.is_dir():
+        return {}
+    files = {}
+    for path in sorted(folder.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        rel = path.relative_to(folder).as_posix()
+        if not BROADCAST_NAME.fullmatch(rel) or path.stat().st_size > MAX_BROADCAST_FILE:
+            raise ValueError("the broadcast folder has an unexpected file")
+        blob = path.read_bytes()
+        check_broadcast(json.loads(blob.decode("utf-8")))
+        files[f"broadcast/{rel}"] = blob
+    if sum(map(len, files.values())) > MAX_BROADCAST_TOTAL:
+        raise ValueError("the broadcast lists are larger than this step will publish")
+    return files
+
+
+def snapshot(data_dir: Path, site_dir: Path, orbits: Path | None = None, broadcast: Path | None = None) -> dict:
     """Copy the manifest and the files it names. Returns the manifest."""
     blob = (data_dir / "manifest.json").read_bytes()
     manifest = json.loads(blob.decode("utf-8"))
@@ -185,6 +229,12 @@ def snapshot(data_dir: Path, site_dir: Path, orbits: Path | None = None) -> dict
             (site_dir / ORBITS_SITE_PATH).write_bytes(blob)
     except (OSError, ValueError, AttributeError) as exc:
         print(f"no orbit file this round: {type(exc).__name__}")
+    try:
+        for rel, content in broadcast_files(broadcast).items():
+            (site_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+            (site_dir / rel).write_bytes(content)
+    except (OSError, ValueError, AttributeError) as exc:
+        print(f"no TV and radio lists this round: {type(exc).__name__}")
     manifest["_files"] = len(files)
     manifest["_bytes"] = total
     return manifest
@@ -198,6 +248,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--every", type=int, default=180, help="seconds between publishes")
     parser.add_argument("--until", type=float, required=True, help="clock time (epoch seconds) to stop publishing")
     parser.add_argument("--orbits", help="orbit file from tools/orbits.py, published as orbits/amateur.json")
+    parser.add_argument("--broadcast", help="folder from tools/broadcast.py, published as broadcast/")
     parser.add_argument("--max-age", type=int, default=180, help="skip if the bridge's manifest is older than this")
     options = parser.parse_args(argv)
 
@@ -222,7 +273,7 @@ def main(argv: list[str] | None = None) -> int:
 
     state["last_start"] = time.time()
     try:
-        manifest = snapshot(Path(options.data), Path(options.site), Path(options.orbits) if options.orbits else None)
+        manifest = snapshot(Path(options.data), Path(options.site), Path(options.orbits) if options.orbits else None, Path(options.broadcast) if options.broadcast else None)
         age = manifest_age_s(manifest)
         seq = int(manifest.get("seq") or 0)
         if age > options.max_age:

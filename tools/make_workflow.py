@@ -90,6 +90,13 @@ jobs:
         timeout-minutes: 5
         run: python3 tools/orbits.py --out "$RUNNER_TEMP/orbits/amateur.json"
 
+      - name: Get TV and radio lists
+        # One request per list per run (iptv-org, Radio Browser), published under
+        # broadcast/ for the map's pickers. Lists only; no stream is fetched.
+        continue-on-error: true
+        timeout-minutes: 8
+        run: python3 tools/broadcast.py --out "$RUNNER_TEMP/broadcast"
+
       - name: Start the collector
         # The feed keys exist only in this step's environment. The collector's
         # own output goes to a file on the runner and is never printed.
