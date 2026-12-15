@@ -156,6 +156,7 @@ def orbits_bytes(path: Path | None) -> bytes | None:
 
 
 BROADCAST_NAME = re.compile(r"tv\.json|radio/(?:countries|map|[A-Z]{2})\.json")
+CREDENTIAL_PARAM = re.compile(r"(?i)[?&;][a-z0-9_.-]*(?:key|token|secret|password)[a-z0-9_.-]*=")
 MAX_BROADCAST_FILE = 2 * 1024 * 1024
 MAX_BROADCAST_TOTAL = 12 * 1024 * 1024
 BROADCAST_KEYS = {
@@ -176,7 +177,7 @@ def check_broadcast(value: object, key: str = "") -> None:
         for v in value:
             check_broadcast(v, key)
     elif isinstance(value, str):
-        if len(value) > 700 or (key in ("url", "website", "favicon", "homepage") and not value.lower().startswith("https://")):
+        if CREDENTIAL_PARAM.search(value) or len(value) > 700 or (key in ("url", "website", "favicon", "homepage") and not value.lower().startswith("https://")):
             raise ValueError("a broadcast list has an unexpected value")
 
 
