@@ -92,9 +92,10 @@ jobs:
 
       - name: Get TV and radio lists
         # One request per list per run (iptv-org, Radio Browser), published under
-        # broadcast/ for the map's pickers. Lists only; no stream is fetched.
+        # broadcast/ for the map's pickers. Each TV feed is tried once (playlist
+        # and 2 KB), to list the channels that play first.
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: python3 tools/broadcast.py --out "$RUNNER_TEMP/broadcast"
 
       - name: Start the collector

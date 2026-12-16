@@ -7,6 +7,8 @@ themselves play straight from the broadcaster in the viewer's browser.
 
 TV: news channels from the iptv-org open database. Radio: the most listened-to stations of each
 country from the Radio Browser community directory. One request per list per collector run.
+Each TV feed is then tried once (playlist and the first 2 KB of video), so that channels that
+play come first and those no browser may play are left out.
 
 Writes, under --out:
   tv.json               {"countries": [...]}
@@ -21,18 +23,24 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import http.client
 import ipaddress
 import json
 import re
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 CHANNELS_URL = "https://iptv-org.github.io/api/channels.json"
 STREAMS_URL = "https://iptv-org.github.io/api/streams.json"
 STATIONS_URL = "https://all.api.radio-browser.info/json/stations/search"
 USER_AGENT = "ShadowBroker-public-collector/1 (+https://github.com/BigBodyCobain/shadowbroker-live-data)"
+# Some broadcasters turn away anything that is not a browser; the check asks as one would.
+BROWSER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0 Safari/537.36"
 MAX_DOWNLOAD = 120 * 1024 * 1024
 
 STATIONS_ASKED = 25_000
@@ -74,6 +82,75 @@ def public_https(url: object) -> str | None:
     if host.endswith((".local", ".internal", ".localhost", ".lan")):
         return None
     return None if any(host == d or host.endswith("." + d) for d in DENY_HOSTS) else text
+
+
+def read(url: str, limit: int, part: bool = False) -> tuple[int, str, bytes, str]:
+    """(status, allowed origin, start of the body, final address), as a browser page elsewhere sees it."""
+    headers = {"User-Agent": BROWSER_AGENT, "Origin": "null", "Accept": "*/*"}
+    if part:
+        headers["Range"] = f"bytes=0-{limit - 1}"
+    request = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=8) as r:
+            return r.status, r.headers.get("Access-Control-Allow-Origin") or "", r.read(limit), r.geturl()
+    except urllib.error.HTTPError as exc:
+        return exc.code, "", b"", url
+
+
+def feed_verdict(url: str) -> str:
+    """Would a browser play this feed? Reads the playlist, one variant and the first bytes of one segment.
+
+    "yes"; "never" when it answers but a web page may not use it (no cross-origin permission,
+    or parts over plain http); "unsure" for anything else: off air, or limited to a country."""
+    try:
+        for _ in range(3):
+            status, origin, body, final = read(url, 400_000)
+            if status != 200 or not body.lstrip(b"\xef\xbb\xbf \r\n").startswith(b"#EXTM3U"):
+                return "unsure"
+            if origin not in ("*", "null") or not final.lower().startswith("https://"):
+                return "never"
+            lines = [x.strip() for x in body.decode("utf-8", "replace").splitlines() if x.strip()]
+            entry = next((x for x in lines if not x.startswith("#")), None)
+            if not entry:
+                return "unsure"
+            url = urllib.parse.urljoin(final, entry)
+            if not url.lower().startswith("https://"):
+                return "never"
+            if any(x.startswith("#EXTINF") for x in lines):
+                status, origin, body, final = read(url, 2_000, part=True)
+                if status not in (200, 206) or not body:
+                    return "unsure"
+                return "yes" if origin in ("*", "null") else "never"
+    except (OSError, ValueError, http.client.HTTPException):
+        pass
+    return "unsure"
+
+
+def check_channels(countries: list[dict], verdict=feed_verdict, budget_s: float = 360) -> list[dict]:
+    """Tries every feed once; drops those no browser can play and puts what works first."""
+    feeds = list({s["url"] for c in countries for ch in c["channels"] for s in ch["streams"]})
+    results: dict[str, str] = {}
+    deadline = time.monotonic() + budget_s
+
+    def run(url: str) -> None:
+        results[url] = verdict(url) if time.monotonic() < deadline else "unsure"
+
+    with ThreadPoolExecutor(max_workers=24) as pool:
+        list(pool.map(run, feeds))
+    out = []
+    for country in countries:
+        channels = []
+        for ch in country["channels"]:
+            kept = [s for s in ch["streams"] if results[s["url"]] != "never"]
+            kept.sort(key=lambda s: results[s["url"]] != "yes")  # stable: quality order within each
+            if kept:
+                channels.append({**ch, "streams": kept, "works": results[kept[0]["url"]] == "yes"})
+        if channels:
+            channels.sort(key=lambda ch: not ch["works"])
+            out.append({**country, "channels": channels, "channel_count": len(channels)})
+    tally = {k: sum(v == k for v in results.values()) for k in ("yes", "unsure", "never")}
+    print(f"broadcast: feeds that play {tally['yes']}, unsure {tally['unsure']}, never in a browser {tally['never']}")
+    return sorted(out, key=lambda e: -e["channel_count"])
 
 
 def text(value: object, limit: int) -> str | None:
@@ -190,6 +267,7 @@ def main(argv: list[str] | None = None) -> int:
     # A list that fails is left out of this run; the other is still published.
     try:
         tv = build_tv(get_json(CHANNELS_URL, 90), get_json(STREAMS_URL, 90), centers)
+        tv = check_channels(tv)
         if tv:
             write(out / "tv.json", {"countries": tv})
         print(f"broadcast: {sum(c['channel_count'] for c in tv)} TV channels in {len(tv)} countries")
