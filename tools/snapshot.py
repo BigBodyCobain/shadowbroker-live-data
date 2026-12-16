@@ -160,7 +160,7 @@ CREDENTIAL_PARAM = re.compile(r"(?i)[?&;][a-z0-9_.-]*(?:key|token|secret|passwor
 MAX_BROADCAST_FILE = 2 * 1024 * 1024
 MAX_BROADCAST_TOTAL = 12 * 1024 * 1024
 BROADCAST_KEYS = {
-    "countries", "country", "stations", "id", "code", "name", "count", "lat", "lng", "channels", "channel_count", "network",
+    "countries", "country", "stations", "id", "code", "name", "count", "lat", "lng", "channels", "channel_count", "works", "network",
     "website", "streams", "url", "quality", "geo_blocked", "not_24_7", "state", "codec", "bitrate", "hls", "tags", "language",
     "favicon", "homepage",
 }
