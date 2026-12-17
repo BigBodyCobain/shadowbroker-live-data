@@ -1,1 +1,1 @@
-Collector restarted at 2026-12-17T00:25:16Z after run 49878334461.
+Collector restarted at 2026-12-17T04:40:32Z to pick up new camera sources.
