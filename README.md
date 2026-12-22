@@ -12,7 +12,9 @@ ShadowBroker, and runs its public engine and bridge (`viewer/engine`,
 output folder is published as the Pages site. When a run nears GitHub's time
 limit it starts the next one, after first committing `restart-marker.txt`.
 Pages stops serving new files after a few hours of deploys from the same
-commit, so each run gets a commit of its own.
+commit, so each run gets a commit of its own. A run whose commit was already
+used, such as a timer run that waited in the queue, makes a new commit and
+starts again on it (`tools/check_commit.py`).
 
 - Nothing listens for outside connections. The runner is discarded after
   each run.
@@ -47,6 +49,7 @@ publishes, default 180) and `SOURCE_REF` (ShadowBroker branch, tag or commit
 to run, default `main`).
 
 After changing the number of publish slots or the workflow template, run
-`python tools/make_workflow.py` and commit the result.
+`python tools/make_workflow.py` and commit the result. Run the tests with
+`python -m unittest discover tests`.
 
 Everything published here is public by design.

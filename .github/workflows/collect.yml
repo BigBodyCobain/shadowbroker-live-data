@@ -22,7 +22,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    # A commit is good for one run (see `next`). A run that waited in the queue may
+    # start on a commit that is used up; it then hands over instead of collecting.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read     # list earlier runs
+    outputs:
+      handover: ${{ steps.check.outputs.handover }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check whether an earlier run used this commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/check_commit.py
+
   collect:
+    # Also runs if the check itself failed.
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.handover != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
     permissions:
@@ -493,8 +516,8 @@ jobs:
     # commit (6.5 hours at one every 2 minutes), Pages keeps reporting success
     # but stops serving the new files, so every run needs its own commit.
     # This job is separate so the collector never holds write access to the repo.
-    needs: collect
-    if: needs.collect.outputs.restart == 'true'
+    needs: [check, collect]
+    if: ${{ !cancelled() && (needs.check.outputs.handover == 'true' || needs.collect.outputs.restart == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -505,6 +528,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MARKER: restart-marker.txt
+          HANDOVER: ${{ needs.check.outputs.handover }}
         run: |
           old=$(gh api "repos/$GITHUB_REPOSITORY/contents/$MARKER?ref=$GITHUB_REF_NAME" --jq .sha 2>/dev/null || true)
           text=$(printf 'Collector restarted at %s after run %s.\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$GITHUB_RUN_ID" | base64 -w0)
@@ -512,6 +536,10 @@ jobs:
               -f message="Collector restart" -f content="$text" -f branch="$GITHUB_REF_NAME" \
               ${old:+-f sha="$old"}; then
             echo "new commit: $(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)"
+          elif [ "$HANDOVER" = "true" ]; then
+            # The same commit would only lead back here. The timer tries again later.
+            echo "::error::Could not write the restart marker, so there is no new commit to hand over to."
+            exit 1
           else
             echo "::warning::Could not write the restart marker; the next run reuses this commit."
           fi
