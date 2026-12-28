@@ -133,6 +133,11 @@ jobs:
           # Optional extras. A secret that is not set leaves its layer empty and nothing else changes.
           AIRFRAMES_API_KEY: ${{ secrets.AIRFRAMES_API_KEY }}      # oceanic SATCOM/HFDL/ACARS datalink
           AIRFRAMES_DAILY_BUDGET: "450"                            # safe-zone cap under 500 req/day tier
+          SWIM_JMS_URL: ${{ secrets.SWIM_JMS_URL }}                # FAA SWIM SCDS (TFMS) oceanic tracks
+          SWIM_MESSAGE_VPN: ${{ secrets.SWIM_MESSAGE_VPN }}
+          SWIM_QUEUE_NAME: ${{ secrets.SWIM_QUEUE_NAME }}
+          SWIM_USERNAME: ${{ secrets.SWIM_USERNAME }}
+          SWIM_PASSWORD: ${{ secrets.SWIM_PASSWORD }}
           OPENAQ_API_KEY: ${{ secrets.OPENAQ_API_KEY }}            # air quality
           ALERTS_IN_UA_TOKEN: ${{ secrets.ALERTS_IN_UA_TOKEN }}    # Ukraine air-raid alerts
           LTA_ACCOUNT_KEY: ${{ secrets.LTA_ACCOUNT_KEY }}          # Singapore traffic cameras
