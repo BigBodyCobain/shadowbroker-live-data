@@ -131,6 +131,8 @@ jobs:
           FIRMS_MAP_KEY: ${{ secrets.FIRMS_MAP_KEY }}
           GFW_API_TOKEN: ${{ secrets.GFW_API_TOKEN }}
           # Optional extras. A secret that is not set leaves its layer empty and nothing else changes.
+          AIRFRAMES_API_KEY: ${{ secrets.AIRFRAMES_API_KEY }}      # oceanic SATCOM/HFDL/ACARS datalink
+          AIRFRAMES_DAILY_BUDGET: "450"                            # safe-zone cap under 500 req/day tier
           OPENAQ_API_KEY: ${{ secrets.OPENAQ_API_KEY }}            # air quality
           ALERTS_IN_UA_TOKEN: ${{ secrets.ALERTS_IN_UA_TOKEN }}    # Ukraine air-raid alerts
           LTA_ACCOUNT_KEY: ${{ secrets.LTA_ACCOUNT_KEY }}          # Singapore traffic cameras
